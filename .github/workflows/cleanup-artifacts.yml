@@ -1,0 +1,47 @@
+name: Clean old workflow artifacts
+
+on:
+  schedule:
+    # Every Sunday at 04:00 UTC. GitHub may delay scheduled runs by a few minutes.
+    - cron: "0 4 * * 0"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Only show what would be deleted"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cleanup-artifacts
+  cancel-in-progress: false
+
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Delete old artifacts
+        env:
+          ARTIFACT_CLEANUP_TOKEN: ${{ secrets.CLEANUP_TOKEN }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          if [ -z "$ARTIFACT_CLEANUP_TOKEN" ]; then
+            echo "::error::Secret CLEANUP_TOKEN is missing. See README.md."
+            exit 1
+          fi
+          args=(--owner "${{ github.repository_owner }}" --keep-days 7 --keep-newest 3)
+          if [ "$DRY_RUN" = "true" ]; then
+            args+=(--dry-run)
+          fi
+          python3 scripts/cleanup_artifacts.py "${args[@]}"
